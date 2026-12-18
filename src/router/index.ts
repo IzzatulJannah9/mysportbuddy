@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from '@ionic/vue-router'
+import { auth } from '../firebase'
 
 // ==============================
 // IMPORT HALAMAN
@@ -35,7 +36,7 @@ const routes = [
   // ============================
   {
     path: '/',
-    redirect: '/login'
+    redirect: '/home'
   },
 
 
@@ -65,7 +66,8 @@ const routes = [
   {
     path: '/home',
     name: 'Home',
-    component: HomePage
+    component: HomePage,
+    meta: { requiresAuth: true }
   },
 
 
@@ -75,7 +77,8 @@ const routes = [
   {
     path: '/workout',
     name: 'Workout',
-    component: WorkoutPage
+    component: WorkoutPage,
+    meta: { requiresAuth: true }
   },
 
 
@@ -85,21 +88,24 @@ const routes = [
   {
     path: '/jadwal',
     name: 'Jadwal',
-    component: JadwalPage
+    component: JadwalPage,
+    meta: { requiresAuth: true }
   },
 
   // Tambah Jadwal
   {
     path: '/jadwal/tambah',
     name: 'TambahJadwal',
-    component: FormJadwalPage
+    component: FormJadwalPage,
+    meta: { requiresAuth: true }
   },
 
   // Edit Jadwal
   {
     path: '/jadwal/edit/:id',
     name: 'EditJadwal',
-    component: FormJadwalPage
+    component: FormJadwalPage,
+    meta: { requiresAuth: true }
   },
 
 
@@ -109,21 +115,24 @@ const routes = [
   {
     path: '/progress',
     name: 'Progress',
-    component: ProgressPage
+    component: ProgressPage,
+    meta: { requiresAuth: true }
   },
 
   // Tambah Progress
   {
     path: '/progress/tambah',
     name: 'TambahProgress',
-    component: FormProgressPage
+    component: FormProgressPage,
+    meta: { requiresAuth: true }
   },
 
   // Edit Progress
   {
     path: '/progress/edit/:id',
     name: 'EditProgress',
-    component: FormProgressPage
+    component: FormProgressPage,
+    meta: { requiresAuth: true }
   },
 
 
@@ -133,7 +142,8 @@ const routes = [
   {
     path: '/rekomendasi',
     name: 'Rekomendasi',
-    component: RekomendasiPage
+    component: RekomendasiPage,
+    meta: { requiresAuth: true }
   },
 
 
@@ -143,7 +153,8 @@ const routes = [
   {
     path: '/ai',
     name: 'AiSaran',
-    component: AiSaranPage
+    component: AiSaranPage,
+    meta: { requiresAuth: true }
   }
 
 ]
@@ -161,6 +172,19 @@ const router = createRouter({
 
   routes
 
+})
+
+router.beforeEach(async (to) => {
+  await auth.authStateReady()
+  const isLoggedIn = Boolean(auth.currentUser)
+
+  if (to.meta.requiresAuth && !isLoggedIn) {
+    return '/login'
+  }
+
+  if ((to.path === '/login' || to.path === '/register') && isLoggedIn) {
+    return '/home'
+  }
 })
 
 

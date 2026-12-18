@@ -1,42 +1,44 @@
-import { getOlahragaList, type Olahraga } from '../api/olahragaRepository'
+const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
+const MODEL = "openai/gpt-oss-20b";
 
-const format = (judul: string, items: Olahraga[]) => {
-  if (items.length === 0) return 'Belum ada olahraga yang cocok dengan pertanyaanmu.'
+export async function getSaranAI(pertanyaan: string): Promise<string> {
+  const apiKey = import.meta.env.VITE_GROQ_API_KEY;
+  if (!apiKey) throw new Error("API key Groq belum diisi di .env");
 
-  const baris = items.map(
-    o => `${o.emoji} ${o.nama} (${o.tingkat}, ±${o.kaloriPerJam} kcal/jam)\n   ${o.deskripsi}`
-  )
-  return `${judul}:\n\n${baris.join('\n\n')}`
+  const res = await fetch(GROQ_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      messages: [
+        {
+          role: "system",
+          content:
+        "Kamu adalah asisten olahraga di aplikasi SportBuddy. Jawab dalam bahasa Indonesia, singkat, jelas, dan praktis. " +
+        "Gunakan teks biasa saja: jangan pakai tabel, tanda bintang (**), tanda pagar (#), atau format Markdown lain. " +
+        "Kalau perlu daftar, pakai tanda strip (-) di awal baris atau penomoran 1., 2., 3. Maksimal 150 kata.",
+        },
+        { role: "user", content: pertanyaan },
+      ],
+    }),
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.error?.message || "Gagal mengambil saran");
+  }
+  const teks: string = data?.choices?.[0]?.message?.content ?? "";
+  return bersihkanMarkdown(teks);
 }
 
-export const getSaranAI = async (pertanyaan: string): Promise<string> => {
-  const q = pertanyaan.toLowerCase()
-  const list = await getOlahragaList()
-
-  if (/pemula|baru mulai|ringan|santai/.test(q)) {
-    return format('Olahraga yang cocok untuk pemula', list.filter(o => o.tingkat === 'Pemula'))
-  }
-
-  if (/bakar|kalori|turun berat|diet|kurus/.test(q)) {
-    const top = [...list].sort((a, b) => b.kaloriPerJam - a.kaloriPerJam).slice(0, 3)
-    return format('Olahraga dengan pembakaran kalori tertinggi', top)
-  }
-
-  if (/otot|kuat|beban|massa/.test(q)) {
-    return format('Olahraga untuk membangun kekuatan', list.filter(o => o.kategori === 'Kekuatan'))
-  }
-
-  if (/lentur|fleksibel|stres|rileks|tenang/.test(q)) {
-    return format('Olahraga untuk kelenturan dan ketenangan', list.filter(o => o.kategori === 'Fleksibilitas'))
-  }
-
-  if (/stamina|jantung|kardio|napas|lari/.test(q)) {
-    return format('Olahraga kardio untuk stamina', list.filter(o => o.kategori === 'Kardio'))
-  }
-
-  return (
-    'Saya belum paham pertanyaanmu. Coba tanyakan, misalnya:\n' +
-    '• olahraga khusus pemula\n• olahraga untuk bakar kalori\n' +
-    '• olahraga untuk membentuk otot\n• olahraga untuk meningkatkan stamina'
-  )
+function bersihkanMarkdown(teks: string): string {
+  return teks
+    .replace(/\*\*(.*?)\*\*/g, "$1")   // hapus **tebal**
+    .replace(/__(.*?)__/g, "$1")       // hapus __tebal__
+    .replace(/^#{1,6}\s*/gm, "")       // hapus # judul
+    .replace(/`/g, "")                 // hapus tanda `
+    .trim();
 }

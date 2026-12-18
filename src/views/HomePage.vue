@@ -14,11 +14,19 @@
       <div class="welcome-section">
         <div>
           <p class="small-text">Selamat datang 👋</p>
-          <h1>Halo, SportBuddy!</h1>
+          <h1>Halo, {{ userName }}!</h1>
           <p class="subtitle">Siap latihan dan berkembang hari ini?</p>
         </div>
 
-        <div class="profile-icon">👤</div>
+        <button
+          type="button"
+          class="profile-icon"
+          title="Akun & Logout"
+          aria-label="Akun dan Logout"
+          @click="konfirmasiLogout"
+        >
+          👤
+        </button>
       </div>
 
 
@@ -215,6 +223,8 @@
 
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { signOut } from 'firebase/auth'
+import { auth } from '../firebase'
 import {
   getJadwalBerikutnya,
   type Jadwal
@@ -230,11 +240,13 @@ import {
   IonToolbar,
   IonTitle,
   IonContent,
+  alertController,
   onIonViewWillEnter
 } from '@ionic/vue'
 
 
 const router = useRouter()
+const userName = ref('SportBuddy')
 
 
 // ==============================
@@ -246,6 +258,12 @@ const jadwalBerikutnya = ref<Jadwal | null>(null)
 const stats = ref({ workout: 0, menit: 0, kalori: 0 })
 
 const muatData = async () => {
+  const user = auth.currentUser
+  userName.value =
+    user?.displayName?.trim() ||
+    user?.email?.split('@')[0] ||
+    'SportBuddy'
+
   try {
     jadwalBerikutnya.value = await getJadwalBerikutnya()
 
@@ -318,6 +336,26 @@ const goToRekomendasi = () => {
 
 const goToAI = () => {
   router.push(AI_PATH)
+}
+
+const konfirmasiLogout = async () => {
+  const email = auth.currentUser?.email || 'Akun aktif'
+  const alert = await alertController.create({
+    header: 'Logout',
+    message: `Keluar dari ${email}?`,
+    buttons: [
+      { text: 'Batal', role: 'cancel' },
+      {
+        text: 'Logout',
+        role: 'destructive',
+        handler: async () => {
+          await signOut(auth)
+          router.replace('/login')
+        }
+      }
+    ]
+  })
+  await alert.present()
 }
 
 </script>
@@ -441,6 +479,8 @@ const goToAI = () => {
 .profile-icon {
   width: 52px;
   height: 52px;
+  padding: 0;
+  cursor: pointer;
   flex-shrink: 0;
   display: flex;
   align-items: center;

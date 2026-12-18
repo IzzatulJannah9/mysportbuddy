@@ -1,3 +1,11 @@
+import {
+  getAllFromStore,
+  getByIdFromStore,
+  putToStore,
+  deleteFromStore,
+  STORES
+} from './database'
+
 export interface Progress {
   id: number
   nama: string
@@ -8,43 +16,34 @@ export interface Progress {
   catatan: string
 }
 
-const STORAGE_KEY = 'sportbuddy_progress'
-
-const write = (items: Progress[]) => {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(items))
-}
-
-const read = (): Progress[] => {
-  const raw = localStorage.getItem(STORAGE_KEY)
-  if (raw === null) return []
-
-  try {
-    return JSON.parse(raw) as Progress[]
-  } catch (error) {
-    console.warn('Gagal membaca data progress:', error)
-    return []
-  }
-}
-
 export const getProgressList = async (): Promise<Progress[]> => {
+  const items = await getAllFromStore<Progress>(STORES.PROGRESS)
   // Terbaru di atas
-  return [...read()].sort((a, b) => b.tanggal.localeCompare(a.tanggal))
+  return [...items].sort((a, b) => b.tanggal.localeCompare(a.tanggal))
 }
 
 export const getProgressById = async (id: number): Promise<Progress | undefined> => {
-  return read().find(item => item.id === id)
+  return getByIdFromStore<Progress>(STORES.PROGRESS, id)
 }
 
-export const addProgress = async (data: Omit<Progress, 'id'>) => {
-  const items = read()
-  items.push({ ...data, id: Date.now() })
-  write(items)
+export const addProgress = async (data: Omit<Progress, 'id'>): Promise<Progress> => {
+  const newItem: Progress = {
+    ...data,
+    id: Date.now()
+  }
+  await putToStore(STORES.PROGRESS, newItem)
+  return newItem
 }
 
-export const updateProgress = async (id: number, data: Omit<Progress, 'id'>) => {
-  write(read().map(item => (item.id === id ? { ...item, ...data } : item)))
+export const updateProgress = async (id: number, data: Omit<Progress, 'id'>): Promise<Progress> => {
+  const updatedItem: Progress = {
+    ...data,
+    id
+  }
+  await putToStore(STORES.PROGRESS, updatedItem)
+  return updatedItem
 }
 
-export const deleteProgress = async (id: number) => {
-  write(read().filter(item => item.id !== id))
+export const deleteProgress = async (id: number): Promise<void> => {
+  await deleteFromStore(STORES.PROGRESS, id)
 }

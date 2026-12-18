@@ -78,7 +78,7 @@ const muat = async () => {
     daftar.value = await getOlahragaList()
   } catch (e) {
     console.error(e)
-    error.value = 'Tidak bisa memuat data. Pastikan server API (node server.js) berjalan.'
+    error.value = 'Tidak bisa memuat data rekomendasi. Silakan coba lagi.'
   } finally {
     loading.value = false
   }

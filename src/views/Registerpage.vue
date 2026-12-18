@@ -22,70 +22,108 @@
           <h2>Buat Akun 🚀</h2>
           <p class="subtitle">Daftar untuk mulai perjalananmu</p>
 
-          <!-- Nama -->
-          <div class="input-group">
-            <label>Nama</label>
-            <div class="input-box">
-              <span class="icon">👤</span>
-              <input
-                v-model="name"
-                type="text"
-                placeholder="Masukkan nama"
-                autocomplete="name"
-              />
-            </div>
-          </div>
+          <form @submit.prevent="register" novalidate>
 
-          <!-- Email -->
-          <div class="input-group">
-            <label>Email</label>
-            <div class="input-box">
-              <span class="icon">✉️</span>
-              <input
-                v-model="email"
-                type="email"
-                placeholder="Masukkan email"
-                autocomplete="email"
-              />
+            <!-- Nama -->
+            <div class="input-group">
+              <label>Nama</label>
+              <div class="input-box">
+                <span class="icon">👤</span>
+                <input
+                  ref="nameInput"
+                  v-model="name"
+                  type="text"
+                  placeholder="Masukkan nama"
+                  autocomplete="name"
+                  @input="clearError"
+                />
+              </div>
             </div>
-          </div>
 
-          <!-- Password -->
-          <div class="input-group">
-            <label>Password</label>
-            <div class="input-box">
-              <span class="icon">🔒</span>
-              <input
-                v-model="password"
-                :type="showPassword ? 'text' : 'password'"
-                placeholder="Minimal 6 karakter"
-                autocomplete="new-password"
-              />
-              <span class="eye" @click="showPassword = !showPassword">
-                {{ showPassword ? '🙈' : '👁️' }}
-              </span>
+            <!-- Email -->
+            <div class="input-group">
+              <label>Email</label>
+              <div class="input-box">
+                <span class="icon">✉️</span>
+                <input
+                  ref="emailInput"
+                  v-model="email"
+                  type="email"
+                  inputmode="email"
+                  autocapitalize="none"
+                  autocorrect="off"
+                  spellcheck="false"
+                  placeholder="Masukkan email"
+                  autocomplete="email"
+                  @input="clearError"
+                />
+              </div>
             </div>
-          </div>
 
-          <!-- Konfirmasi -->
-          <div class="input-group">
-            <label>Konfirmasi Password</label>
-            <div class="input-box">
-              <span class="icon">🔒</span>
-              <input
-                v-model="confirmPassword"
-                :type="showPassword ? 'text' : 'password'"
-                placeholder="Ulangi password"
-                autocomplete="new-password"
-                @keyup.enter="register"
-              />
+            <!-- Password -->
+            <div class="input-group">
+              <label>Password</label>
+              <div class="input-box">
+                <span class="icon">🔒</span>
+                <input
+                  ref="passwordInput"
+                  v-model="password"
+                  :type="showPassword ? 'text' : 'password'"
+                  autocapitalize="none"
+                  autocorrect="off"
+                  spellcheck="false"
+                  placeholder="Minimal 6 karakter"
+                  autocomplete="new-password"
+                  @input="clearError"
+                />
+                <button
+                  type="button"
+                  class="eye"
+                  :aria-label="showPassword ? 'Sembunyikan password' : 'Tampilkan password'"
+                  @click="showPassword = !showPassword"
+                >
+                  {{ showPassword ? '🙈' : '👁️' }}
+                </button>
+              </div>
             </div>
-          </div>
 
-          <button class="btn" @click="register" :disabled="loading">
-            {{ loading ? 'Memproses...' : 'Daftar' }}
-            <span v-if="!loading" class="arrow">→</span>
-          </button>
+            <!-- Konfirmasi -->
+            <div class="input-group">
+              <label>Konfirmasi Password</label>
+              <div class="input-box">
+                <span class="icon">🔒</span>
+                <input
+                  ref="confirmPasswordInput"
+                  v-model="confirmPassword"
+                  :type="showPassword ? 'text' : 'password'"
+                  autocapitalize="none"
+                  autocorrect="off"
+                  spellcheck="false"
+                  placeholder="Ulangi password"
+                  autocomplete="new-password"
+                  @input="clearError"
+                />
+                <button
+                  type="button"
+                  class="eye"
+                  :aria-label="showPassword ? 'Sembunyikan password' : 'Tampilkan password'"
+                  @click="showPassword = !showPassword"
+                >
+                  {{ showPassword ? '🙈' : '👁️' }}
+                </button>
+              </div>
+            </div>
+
+            <div v-if="errorMessage" class="error-banner" role="alert">
+              {{ errorMessage }}
+            </div>
+
+            <button type="submit" class="btn" :disabled="loading">
+              {{ loading ? 'Memproses...' : 'Daftar' }}
+              <span v-if="!loading" class="arrow">→</span>
+            </button>
+
+          </form>
 
           <div class="switch">
             <span>Sudah punya akun?</span>
@@ -105,12 +143,23 @@
 <script setup lang="ts">
 
 import { ref } from 'vue'
-import { IonPage, IonContent, toastController } from '@ionic/vue'
+import { IonPage, IonContent, toastController, onIonViewWillEnter } from '@ionic/vue'
 import { useRouter } from 'vue-router'
 import { createUserWithEmailAndPassword, updateProfile } from 'firebase/auth'
-import { auth } from '../firebase'
+import {
+  auth,
+  getFirebaseAuthErrorMessage,
+  isValidEmail,
+  normalizeEmail,
+  normalizePassword
+} from '../firebase'
 
 const router = useRouter()
+
+const nameInput = ref<HTMLInputElement | null>(null)
+const emailInput = ref<HTMLInputElement | null>(null)
+const passwordInput = ref<HTMLInputElement | null>(null)
+const confirmPasswordInput = ref<HTMLInputElement | null>(null)
 
 const name = ref('')
 const email = ref('')
@@ -118,6 +167,7 @@ const password = ref('')
 const confirmPassword = ref('')
 const showPassword = ref(false)
 const loading = ref(false)
+const errorMessage = ref('')
 
 const showToast = async (message: string) => {
   const toast = await toastController.create({
@@ -128,20 +178,58 @@ const showToast = async (message: string) => {
   await toast.present()
 }
 
+onIonViewWillEnter(() => {
+  errorMessage.value = ''
+})
+
+const clearError = () => {
+  if (errorMessage.value) {
+    errorMessage.value = ''
+  }
+}
+
+const setError = (msg: string) => {
+  errorMessage.value = msg
+  showToast(msg)
+}
+
 const register = async () => {
+  if (loading.value) return
+  errorMessage.value = ''
 
-  if (!name.value || !email.value || !password.value || !confirmPassword.value) {
-    showToast('Semua kolom harus diisi!')
+  // Baca langsung dari DOM input agar teks yang masih dalam mode komposisi IME Android ikut terbaca
+  const cleanName = (nameInput.value?.value ?? name.value)
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/\u00A0/g, ' ')
+    .trim()
+  const cleanEmail = normalizeEmail(emailInput.value?.value ?? email.value)
+  const cleanPassword = normalizePassword(passwordInput.value?.value ?? password.value)
+  const cleanConfirmPassword = normalizePassword(
+    confirmPasswordInput.value?.value ?? confirmPassword.value
+  )
+
+  name.value = cleanName
+  email.value = cleanEmail
+  password.value = cleanPassword
+  confirmPassword.value = cleanConfirmPassword
+
+  if (!cleanName || !cleanEmail || !cleanPassword || !cleanConfirmPassword) {
+    setError('Semua kolom harus diisi!')
     return
   }
 
-  if (password.value.length < 6) {
-    showToast('Password minimal 6 karakter')
+  if (!isValidEmail(cleanEmail)) {
+    setError('Format email tidak valid.')
     return
   }
 
-  if (password.value !== confirmPassword.value) {
-    showToast('Konfirmasi password tidak sama')
+  if (cleanPassword.length < 6) {
+    setError('Password minimal 6 karakter')
+    return
+  }
+
+  if (cleanPassword !== cleanConfirmPassword) {
+    setError('Konfirmasi password tidak sama')
     return
   }
 
@@ -150,37 +238,19 @@ const register = async () => {
   try {
     const cred = await createUserWithEmailAndPassword(
       auth,
-      email.value.trim(),
-      password.value
+      cleanEmail,
+      cleanPassword
     )
-    await updateProfile(cred.user, { displayName: name.value.trim() })
-    showToast('Akun berhasil dibuat!')
-    router.replace('/home')
-  } catch (e: any) {
-    console.error('REGISTER ERROR:', e.code, e.message)
-
-    switch (e.code) {
-      case 'auth/email-already-in-use':
-        showToast('Email sudah terdaftar')
-        break
-      case 'auth/invalid-email':
-        showToast('Format email tidak valid')
-        break
-      case 'auth/weak-password':
-        showToast('Password terlalu lemah')
-        break
-      case 'auth/network-request-failed':
-        showToast('Tidak ada koneksi internet')
-        break
-      case 'auth/operation-not-allowed':
-        showToast('Email/Password belum diaktifkan di Firebase Console')
-        break
-      case 'auth/invalid-api-key':
-        showToast('API key Firebase salah, cek file src/firebase.ts')
-        break
-      default:
-        showToast('Gagal mendaftar: ' + (e.code || e.message))
+    try {
+      await updateProfile(cred.user, { displayName: cleanName })
+    } catch (profileErr) {
+      console.warn('UPDATE PROFILE WARNING:', profileErr)
     }
+    showToast('Akun berhasil dibuat!')
+    await router.replace('/home')
+  } catch (e: any) {
+    console.error('REGISTER ERROR:', e?.code, e?.message)
+    setError(getFirebaseAuthErrorMessage(e, 'Gagal mendaftar'))
   } finally {
     loading.value = false
   }
@@ -351,6 +421,13 @@ const register = async () => {
   font-size: 16px;
   cursor: pointer;
   user-select: none;
+  background: transparent;
+  border: none;
+  padding: 4px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .input-box input {
@@ -367,6 +444,19 @@ const register = async () => {
 }
 
 /* BUTTON */
+
+.error-banner {
+  margin-top: 6px;
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
 
 .btn {
   width: 100%;

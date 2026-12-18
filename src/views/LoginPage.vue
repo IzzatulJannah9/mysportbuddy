@@ -22,46 +22,69 @@
           <h2>Welcome 👋</h2>
           <p class="subtitle">Login untuk melanjutkan perjalananmu</p>
 
-          <!-- Email -->
-          <div class="input-group">
-            <label>Email</label>
-            <div class="input-box">
-              <span class="icon">✉️</span>
-              <input
-                v-model="email"
-                type="email"
-                placeholder="Masukkan email"
-                autocomplete="email"
-              />
+          <form @submit.prevent="login" novalidate>
+
+            <!-- Email -->
+            <div class="input-group">
+              <label>Email</label>
+              <div class="input-box">
+                <span class="icon">✉️</span>
+                <input
+                  ref="emailInput"
+                  v-model="email"
+                  type="email"
+                  inputmode="email"
+                  autocapitalize="none"
+                  autocorrect="off"
+                  spellcheck="false"
+                  placeholder="Masukkan email"
+                  autocomplete="email"
+                  @input="clearError"
+                />
+              </div>
             </div>
-          </div>
 
-          <!-- Password -->
-          <div class="input-group">
-            <label>Password</label>
-            <div class="input-box">
-              <span class="icon">🔒</span>
-              <input
-                v-model="password"
-                :type="showPassword ? 'text' : 'password'"
-                placeholder="Masukkan password"
-                autocomplete="current-password"
-                @keyup.enter="login"
-              />
-              <span class="eye" @click="showPassword = !showPassword">
-                {{ showPassword ? '🙈' : '👁️' }}
-              </span>
+            <!-- Password -->
+            <div class="input-group">
+              <label>Password</label>
+              <div class="input-box">
+                <span class="icon">🔒</span>
+                <input
+                  ref="passwordInput"
+                  v-model="password"
+                  :type="showPassword ? 'text' : 'password'"
+                  autocapitalize="none"
+                  autocorrect="off"
+                  spellcheck="false"
+                  placeholder="Masukkan password"
+                  autocomplete="current-password"
+                  @input="clearError"
+                />
+                <button
+                  type="button"
+                  class="eye"
+                  :aria-label="showPassword ? 'Sembunyikan password' : 'Tampilkan password'"
+                  @click="showPassword = !showPassword"
+                >
+                  {{ showPassword ? '🙈' : '👁️' }}
+                </button>
+              </div>
             </div>
-          </div>
 
-          <div class="forgot">
-            <span @click="forgotPassword">Lupa password?</span>
-          </div>
+            <div class="forgot">
+              <span @click="forgotPassword">Lupa password?</span>
+            </div>
 
-          <button class="btn" @click="login" :disabled="loading">
-            {{ loading ? 'Memproses...' : 'Login' }}
-            <span v-if="!loading" class="arrow">→</span>
-          </button>
+            <div v-if="errorMessage" class="error-banner" role="alert">
+              {{ errorMessage }}
+            </div>
+
+            <button type="submit" class="btn" :disabled="loading">
+              {{ loading ? 'Memproses...' : 'Login' }}
+              <span v-if="!loading" class="arrow">→</span>
+            </button>
+
+          </form>
 
           <div class="switch">
             <span>Belum punya akun?</span>
@@ -80,22 +103,39 @@
 
 <script setup lang="ts">
 
-import { ref, onMounted, onUnmounted } from 'vue'
-import { IonPage, IonContent, toastController } from '@ionic/vue'
-import { useRouter } from 'vue-router'
+import { ref } from 'vue'
+import {
+  IonPage,
+  IonContent,
+  toastController,
+  onIonViewWillEnter,
+  onIonViewWillLeave
+} from '@ionic/vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
   onAuthStateChanged
 } from 'firebase/auth'
-import { auth } from '../firebase'
+import {
+  auth,
+  getFirebaseAuthErrorMessage,
+  isValidEmail,
+  normalizeEmail,
+  normalizePassword
+} from '../firebase'
 
 const router = useRouter()
+const route = useRoute()
+
+const emailInput = ref<HTMLInputElement | null>(null)
+const passwordInput = ref<HTMLInputElement | null>(null)
 
 const email = ref('')
 const password = ref('')
 const showPassword = ref(false)
 const loading = ref(false)
+const errorMessage = ref('')
 
 const showToast = async (message: string) => {
   const toast = await toastController.create({
@@ -106,58 +146,67 @@ const showToast = async (message: string) => {
   await toast.present()
 }
 
-// Kalau sudah login, langsung ke home
+const clearError = () => {
+  if (errorMessage.value) {
+    errorMessage.value = ''
+  }
+}
+
+// Kalau sudah login, langsung ke home hanya saat halaman login aktif
 let unsub: (() => void) | undefined
 
-onMounted(() => {
+onIonViewWillEnter(() => {
+  errorMessage.value = ''
+  if (unsub) unsub()
   unsub = onAuthStateChanged(auth, (user) => {
-    if (user) router.replace('/home')
+    if (user && route.path === '/login' && !loading.value) {
+      router.replace('/home')
+    }
   })
 })
 
-onUnmounted(() => {
-  if (unsub) unsub()
+onIonViewWillLeave(() => {
+  if (unsub) {
+    unsub()
+    unsub = undefined
+  }
 })
 
 const login = async () => {
+  if (loading.value) return
+  errorMessage.value = ''
 
-  if (!email.value || !password.value) {
-    showToast('Email dan password harus diisi!')
+  // Baca langsung dari DOM input agar teks yang masih dalam mode komposisi IME Android ikut terbaca
+  const cleanEmail = normalizeEmail(emailInput.value?.value ?? email.value)
+  const cleanPassword = normalizePassword(passwordInput.value?.value ?? password.value)
+
+  email.value = cleanEmail
+  password.value = cleanPassword
+
+  if (!cleanEmail || !cleanPassword) {
+    const msg = 'Email dan password harus diisi!'
+    errorMessage.value = msg
+    showToast(msg)
+    return
+  }
+
+  if (!isValidEmail(cleanEmail)) {
+    const msg = 'Format email tidak valid.'
+    errorMessage.value = msg
+    showToast(msg)
     return
   }
 
   loading.value = true
 
   try {
-    await signInWithEmailAndPassword(auth, email.value.trim(), password.value)
-    router.replace('/home')
+    await signInWithEmailAndPassword(auth, cleanEmail, cleanPassword)
+    await router.replace('/home')
   } catch (e: any) {
-    console.error('LOGIN ERROR:', e.code, e.message)
-
-    switch (e.code) {
-      case 'auth/invalid-credential':
-      case 'auth/wrong-password':
-      case 'auth/user-not-found':
-        showToast('Email atau password salah, atau akun belum terdaftar')
-        break
-      case 'auth/invalid-email':
-        showToast('Format email tidak valid')
-        break
-      case 'auth/too-many-requests':
-        showToast('Terlalu banyak percobaan, coba lagi nanti')
-        break
-      case 'auth/network-request-failed':
-        showToast('Tidak ada koneksi internet')
-        break
-      case 'auth/operation-not-allowed':
-        showToast('Email/Password belum diaktifkan di Firebase Console')
-        break
-      case 'auth/invalid-api-key':
-        showToast('API key Firebase salah, cek file src/firebase.ts')
-        break
-      default:
-        showToast('Gagal login: ' + (e.code || e.message))
-    }
+    console.error('LOGIN ERROR:', e?.code, e?.message)
+    const msg = getFirebaseAuthErrorMessage(e, 'Gagal login')
+    errorMessage.value = msg
+    showToast(msg)
   } finally {
     loading.value = false
   }
@@ -165,19 +214,37 @@ const login = async () => {
 }
 
 const forgotPassword = async () => {
+  if (loading.value) return
+  errorMessage.value = ''
+  const cleanEmail = normalizeEmail(emailInput.value?.value ?? email.value)
+  email.value = cleanEmail
 
-  if (!email.value) {
-    showToast('Isi email dulu, lalu klik Lupa password')
+  if (!cleanEmail) {
+    const msg = 'Isi email dulu, lalu klik Lupa password'
+    errorMessage.value = msg
+    showToast(msg)
     return
   }
 
+  if (!isValidEmail(cleanEmail)) {
+    const msg = 'Format email tidak valid.'
+    errorMessage.value = msg
+    showToast(msg)
+    return
+  }
+
+  loading.value = true
+
   try {
-    await sendPasswordResetEmail(auth, email.value.trim())
+    await sendPasswordResetEmail(auth, cleanEmail)
     showToast('Link reset password dikirim ke email kamu (cek folder spam)')
   } catch (e: any) {
-    console.error('RESET ERROR:', e.code, e.message)
-    if (e.code === 'auth/invalid-email') showToast('Format email tidak valid')
-    else showToast('Gagal mengirim email reset: ' + (e.code || e.message))
+    console.error('RESET ERROR:', e?.code, e?.message)
+    const msg = getFirebaseAuthErrorMessage(e, 'Gagal mengirim email reset')
+    errorMessage.value = msg
+    showToast(msg)
+  } finally {
+    loading.value = false
   }
 
 }
@@ -346,6 +413,13 @@ const forgotPassword = async () => {
   font-size: 16px;
   cursor: pointer;
   user-select: none;
+  background: transparent;
+  border: none;
+  padding: 4px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .input-box input {
@@ -374,6 +448,18 @@ const forgotPassword = async () => {
 .forgot span,
 .switch strong {
   cursor: pointer;
+}
+
+.error-banner {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 /* BUTTON */

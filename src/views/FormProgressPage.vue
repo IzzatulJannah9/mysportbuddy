@@ -1,4 +1,3 @@
-```vue
 <template>
   <ion-page>
 
@@ -429,4 +428,3 @@ ion-list {
 }
 
 </style>
-```

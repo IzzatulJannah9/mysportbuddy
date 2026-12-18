@@ -130,6 +130,18 @@
           />
         </ion-item>
 
+        <!-- TANGGAL -->
+        <ion-item>
+          <ion-label position="stacked">
+            Tanggal Latihan
+          </ion-label>
+
+          <ion-input
+            v-model="form.date"
+            type="date"
+          />
+        </ion-item>
+
         <!-- BUTTON -->
         <div class="form-buttons">
 
@@ -263,7 +275,9 @@ import {
   IonLabel,
   IonInput,
   IonSelect,
-  IonSelectOption
+  IonSelectOption,
+  alertController,
+  onIonViewWillEnter
 } from '@ionic/vue'
 
 import { addOutline } from 'ionicons/icons'
@@ -282,11 +296,14 @@ const showForm = ref(false)
 
 const editingId = ref<number | null>(null)
 
+const getTodayDateStr = () => new Date().toISOString().split('T')[0]
+
 const form = ref({
   name: '',
   sport: '',
-  duration: 0,
-  calories: 0
+  duration: 30,
+  calories: 200,
+  date: getTodayDateStr()
 })
 
 const router = useRouter()
@@ -298,20 +315,24 @@ const goToHome = () => {
 /* LOAD DATA */
 
 const loadWorkouts = async () => {
-  workouts.value = await getWorkouts()
+  try {
+    workouts.value = await getWorkouts()
+  } catch (err) {
+    console.error('Gagal memuat workout:', err)
+  }
 }
 
 /* OPEN FORM */
 
 const openForm = () => {
-
   editingId.value = null
 
   form.value = {
     name: '',
     sport: '',
-    duration: 0,
-    calories: 0
+    duration: 30,
+    calories: 200,
+    date: getTodayDateStr()
   }
 
   showForm.value = true
@@ -320,141 +341,156 @@ const openForm = () => {
 /* SAVE */
 
 const save = async () => {
-
   if (
-    !form.value.name ||
-    !form.value.sport ||
-    !form.value.duration
+    !form.value.name.trim() ||
+    !form.value.sport.trim() ||
+    !form.value.duration ||
+    form.value.duration <= 0
   ) {
-
-    alert('Nama, olahraga, dan durasi wajib diisi.')
-
+    const alert = await alertController.create({
+      header: 'Data Belum Lengkap',
+      message: 'Nama latihan, jenis olahraga, dan durasi (> 0 menit) wajib diisi.',
+      buttons: ['OK']
+    })
+    await alert.present()
     return
   }
 
   try {
-    const savedAt = new Date().toISOString()
+    const workoutDate = form.value.date
+      ? new Date(`${form.value.date}T12:00:00`).toISOString()
+      : new Date().toISOString()
 
     if (editingId.value) {
-
       await updateWorkout(
         editingId.value,
         form.value.name,
         form.value.sport,
-        savedAt,
+        workoutDate,
         Number(form.value.duration),
-        Number(form.value.calories),
+        Number(form.value.calories) || 0,
         ''
       )
-
     } else {
-
       await addWorkout(
         form.value.name,
         form.value.sport,
-        savedAt,
+        workoutDate,
         Number(form.value.duration),
-        Number(form.value.calories),
+        Number(form.value.calories) || 0,
         ''
       )
-
     }
 
     await loadWorkouts()
 
     showForm.value = false
-
     editingId.value = null
 
+    const alert = await alertController.create({
+      header: 'Berhasil',
+      message: editingId.value ? 'Latihan berhasil diperbarui.' : 'Latihan berhasil disimpan.',
+      buttons: ['OK']
+    })
+    await alert.present()
   } catch (error) {
     const message = error instanceof Error
       ? error.message
       : 'Terjadi kesalahan saat menyimpan latihan.'
 
-    alert(`Gagal menyimpan latihan: ${message}`)
     console.error('Save workout failed:', error)
-  }
 
+    const alert = await alertController.create({
+      header: 'Gagal Menyimpan',
+      message: `Terjadi kendala saat menyimpan: ${message}`,
+      buttons: ['OK']
+    })
+    await alert.present()
+  }
 }
 
 /* EDIT */
 
 const editWorkout = (workout: Workout) => {
-
   editingId.value = workout.id
+
+  const rawDate = workout.date ? workout.date.split('T')[0] : getTodayDateStr()
 
   form.value = {
     name: workout.name,
     sport: workout.sport,
     duration: workout.duration,
-    calories: workout.calories
+    calories: workout.calories,
+    date: rawDate
   }
 
   showForm.value = true
-
 }
 
 /* DELETE */
 
 const removeWorkout = async (id: number) => {
+  const alert = await alertController.create({
+    header: 'Hapus Latihan',
+    message: 'Apakah kamu yakin ingin menghapus latihan ini?',
+    buttons: [
+      {
+        text: 'Batal',
+        role: 'cancel'
+      },
+      {
+        text: 'Hapus',
+        role: 'destructive',
+        handler: async () => {
+          try {
+            await deleteWorkout(id)
+            await loadWorkouts()
+          } catch (err) {
+            console.error('Gagal menghapus workout:', err)
+          }
+        }
+      }
+    ]
+  })
 
-  const confirmDelete = confirm(
-    'Apakah kamu yakin ingin menghapus latihan ini?'
-  )
-
-  if (!confirmDelete) {
-    return
-  }
-
-  await deleteWorkout(id)
-
-  await loadWorkouts()
-
+  await alert.present()
 }
 
 /* CANCEL */
 
 const cancelForm = () => {
-
   showForm.value = false
-
   editingId.value = null
-
 }
 
 /* ICON */
 
 const getIcon = (sport: string) => {
-
   switch (sport) {
-
     case 'Running':
       return '🏃'
-
     case 'Cycling':
       return '🚴'
-
     case 'Gym':
       return '🏋️'
-
     case 'Swimming':
       return '🏊'
-
     case 'Walking':
       return '🚶'
-
     default:
       return '💪'
-
   }
-
 }
 
 /* DATE */
 
 const formatDate = (date: string) => {
+  const d = new Date(date)
+  if (Number.isNaN(d.getTime())) {
+    return date
+  }
 
-  return new Date(date).toLocaleDateString(
+  return d.toLocaleDateString(
     'id-ID',
     {
       day: 'numeric',
@@ -462,8 +498,11 @@ const formatDate = (date: string) => {
       year: 'numeric'
     }
   )
-
 }
+
+onIonViewWillEnter(async () => {
+  await loadWorkouts()
+})
 
 onMounted(async () => {
   await loadWorkouts()
